@@ -144,8 +144,9 @@ async function refreshModels() {
   try {
     const stats = await api("/system_stats");
     const device = stats.devices?.[0];
+    showMemoryGuide(stats);
     byId("hardware").textContent = "System RAM: "+gib(stats.system?.ram_total)+(device ? " | "+device.name+(device.type==="cpu" ? "" : " | VRAM: "+gib(device.vram_total)) : "");
-  } catch { byId("hardware").textContent = "Hardware information unavailable."; }
+  } catch { byId("hardware").textContent = "Hardware information unavailable."; byId("memory-guide").textContent="Memory guidance unavailable."; }
 }
 
 function showImages(outputs) {
@@ -481,6 +482,67 @@ byId("video-generate").addEventListener("submit",async event=>{
   }catch(error){report("Video submission not confirmed: "+error.message+"\nCheck the advanced queue before retrying if the connection was interrupted.");}
   finally{submitting=false;syncControls();}
 });
+let modelInventory=null;
+const inventoryCategory=byId("inventory-category");
+const inventoryFilter=byId("inventory-filter");
+const inventoryRefresh=byId("inventory-refresh");
+function showMemoryGuide(stats){
+  const ram=stats.system?.ram_total, free=stats.system?.ram_free;
+  const gpu=stats.devices?.find(d=>d.type!=="cpu");
+  const vram=gpu?.vram_total;
+  const notes=["Available system RAM: "+gib(free)+(gpu?" · Available device memory: "+gib(gpu.vram_free):" · No accelerator reported.")];
+  if(Number.isFinite(ram)&&ram<16*1073741824)notes.push("Very limited system RAM. Start with small image workflows and batch 1; video may not fit.");
+  else if(Number.isFinite(ram)&&ram<32*1073741824)notes.push("Start with single-image jobs; larger video and model offload may exhaust RAM.");
+  else notes.push("Start with modest workloads; increase settings after measuring actual peak memory.");
+  if(Number.isFinite(vram)&&vram<8*1073741824)notes.push("Limited accelerator memory; try smaller models or supported offloading.");
+  notes.push("Weight file sizes are not runtime memory requirements. No model fit is guaranteed.");
+  byId("memory-guide").textContent=notes.join(" ");
+}
+function inventoryElement(tag,text,parent){
+  const el=document.createElement(tag);
+  el.textContent=text;parent.append(el);return el;
+}
+function renderInventory(){
+  const host=byId("inventory-results");host.replaceChildren();
+  const group=modelInventory?.categories?.find(c=>c.name===inventoryCategory.value);
+  if(!group)return;
+  const filter=inventoryFilter.value.trim().toLowerCase();
+  if(group.partial)inventoryElement("p","Additional configured roots omitted by inventory limit.",host);
+  if(!group.roots.length)inventoryElement("p","No configured roots for this category.",host);
+  for(const root of group.roots){
+    inventoryElement("h3","Storage root "+root.index,host);
+    if(!root.available){
+      inventoryElement("p","Directory missing or inaccessible. Check its configuration or external drive.",host);continue;
+    }
+    inventoryElement("p","Free: "+gib(root.free_bytes)+" / "+gib(root.total_bytes),host);
+    const matches=root.models.filter(m=>m.name.toLowerCase().includes(filter));
+    inventoryElement("p",matches.length+" matching files of "+root.models.length+" inventoried"+(root.partial?" (partial scan).":"."),host);
+    if(root.errors)inventoryElement("p",root.errors+" filesystem entries could not be read.",host);
+    const list=document.createElement("ul");host.append(list);
+    for(const model of matches)inventoryElement("li",model.name+" — "+gib(model.bytes),list);
+  }
+}
+async function refreshInventory(){
+  inventoryRefresh.disabled=true;
+  const status=byId("inventory-status");
+  status.textContent="Scanning configured model roots…";
+  try{
+    const data=await api("/victorious-studio/model-inventory");
+    if(!Array.isArray(data.categories))throw new Error("Unexpected inventory response");
+    modelInventory=data;
+    const selected=inventoryCategory.value;
+    inventoryCategory.replaceChildren(new Option("Choose a category",""));
+    for(const group of data.categories)inventoryCategory.add(new Option(group.name,group.name));
+    inventoryCategory.value=data.categories.some(c=>c.name===selected)?selected:(data.categories[0]?.name||"");
+    status.textContent="Inventory snapshot (cached up to 30 seconds). Symlinked entries and large directories may be omitted.";
+    renderInventory();
+  }catch(error){
+    modelInventory=null;renderInventory();status.textContent="Inventory unavailable: "+error.message;
+  }finally{inventoryRefresh.disabled=false;}
+}
+inventoryCategory.addEventListener("change",renderInventory);
+inventoryFilter.addEventListener("input",renderInventory);
+inventoryRefresh.addEventListener("click",refreshInventory);
 updateVideoDuration();
 refreshModels();
 refreshCharacterAssets();
