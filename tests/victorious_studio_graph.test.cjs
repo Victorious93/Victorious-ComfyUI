@@ -62,3 +62,31 @@ test("rejects incompatible combinations and invalid dimensions",()=>{
     {reference:"r",denoise:0},{upscale:"bad"},{lora:"l",loraStrength:3},{width:513}
   ]) assert.throws(()=>buildGraph({...base,...patch}));
 });
+
+
+const buildVideoGraph=vm.runInNewContext(source.slice(0,boundary)+"\nbuildVideoGraph");
+const videoBase={unet:"wan2.2_ti2v_5B_fp16.safetensors",clip:"umt5_xxl_fp8_e4m3fn_scaled.safetensors",vae:"wan2.2_vae.safetensors",positive:"a river flows",negative:"",width:480,height:288,length:17,fps:16,steps:20,seed:42};
+
+test("Wan 5B text-to-video uses native video latent and saves WebM",()=>{
+  const graph=buildVideoGraph(videoBase);
+  assert.equal(graph["6"].class_type,"Wan22ImageToVideoLatent");
+  assert.equal(graph["6"].inputs.batch_size,1);
+  assert.equal(graph["6"].inputs.length,17);
+  assert.equal(graph["6"].inputs.start_image,undefined);
+  assert.equal(graph["8"].inputs.model[0],"7");
+  assert.equal(graph["9"].inputs.vae[0],"3");
+  assert.equal(graph["10"].class_type,"SaveWEBM");
+  assert.equal(graph["10"].inputs.codec,"vp9");
+  assert.equal(graph["10"].inputs.fps,16);
+});
+test("Wan 5B image-to-video connects the starting image",()=>{
+  const graph=buildVideoGraph({...videoBase,reference:"source.png"});
+  assert.equal(graph["11"].class_type,"LoadImage");
+  assert.equal(graph["11"].inputs.image,"source.png");
+  assert.equal(graph["6"].inputs.start_image[0],"11");
+});
+test("video settings reject invalid inputs and excessive frame-pixel count",()=>{
+  for(const patch of [{width:481},{length:16},{seed:-1},{fps:25},{steps:0},{unet:""},{positive:" "},{width:832,height:832,length:81},{reference:42}]){
+    assert.throws(()=>buildVideoGraph({...videoBase,...patch}));
+  }
+});

@@ -65,6 +65,28 @@ node --test tests/victorious_studio_graph.test.cjs
 
 This checks graph wiring and validation without needing GPU models. The runtime browser and model checks still require a configured ComfyUI installation: compare masked edits with the resized source; verify valid PhotoMaker conditioning on SDXL; check missing weights and incompatible settings; compare interpolated and learned-upscale output dimensions; and re-run ordinary text/image generation. Use a small batch to test memory behavior.
 
+## Video Studio (experimental)
+
+Video Studio supports native Wan 2.2 TI2V 5B text-to-video and image-to-video. Install the following compatible weights manually in the configured ComfyUI model directories:
+
+| Directory | Expected filename |
+|---|---|
+| diffusion_models | wan2.2_ti2v_5B_fp16.safetensors |
+| text_encoders | umt5_xxl_fp8_e4m3fn_scaled.safetensors |
+| vae | wan2.2_vae.safetensors |
+
+See the [official Wan 2.2 setup guide](https://docs.comfy.org/tutorials/video/wan/wan2_2) for the model sources. No weights are downloaded automatically. Filename discovery is not a compatibility or integrity check.
+
+Refresh models, select the installed weights, enter a scene/motion prompt and optionally select an input image (upload it with the existing reference control). The workflow uses the native Wan22ImageToVideoLatent node, a Wan text encoder, 5B diffusion model, ModelSamplingSD3, KSampler, VAEDecode and SaveWEBM. The initial sampling preset uses shift 8, CFG 5, uni_pc/simple and 20 steps. This is a development preset, not a verified optimal sampler.
+
+Start with 480×288, 17 frames, 16 fps and a single video. Width and height are multiples of 32, frames are 4n+1, and the Studio bounds resolution, frame count, FPS and steps, with a combined limit of 832×480×49 frame-pixels. These are UI resource guards, not measured VRAM requirements. Start-image conditioning may center-crop the image. Increase settings only after successful local generation.
+
+The existing shared queue, status polling and scoped cancellation are reused. Completed clips are saved as silent VP9 WebM files through the native SaveWEBM node, with a same-origin preview and open/save link. Playback FPS changes clip duration, not model frame interpolation. The browser and GPU must support the relevant decoding/encoding and inference dependencies. There is no audio generation, video upscaling, 14B, LTX or remote video API in this milestone. Advanced workflows remain available through the original editor.
+
+### Verification
+
+Run `node --test tests/victorious_studio_graph.test.cjs`. Graph tests cover both video modes, output connections and input bounds. Runtime checks still required: load all three models, generate a short text-only clip and a starting-image clip, play the exported WebM, confirm cancellation, check missing files and ensure ordinary image generation still works. Measure peak RAM/VRAM on the target GPU; no RX 6800 XT performance claims are made.
+
 ## Security and limitations
 
 No new dependencies, cloud services, telemetry, or external network requests are introduced by the Studio page. The Studio inherits the existing server's network trust model; it does not add authentication or multi-user isolation. Keep ComfyUI bound to loopback unless a properly authenticated and authorized gateway is configured. Do not expose the raw server publicly.

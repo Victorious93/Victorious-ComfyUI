@@ -59,6 +59,36 @@ function buildGraph(s) {
   return graph;
 }
 
+function buildVideoGraph(s) {
+  for(const name of ["unet","clip","vae","positive"]){
+    if(typeof s[name]!=="string"||!s[name].trim())throw new Error("Missing "+name);
+  }
+  if(s.positive.length>4000||typeof s.negative!=="string"||s.negative.length>4000)throw new Error("Invalid video prompt");
+  for(const [name,min,max,step] of [["width",256,832,32],["height",256,832,32],["length",9,81,4],["fps",8,24,1],["steps",1,40,1],["seed",0,4294967295,1]]){
+    const v=s[name];
+    if(!Number.isInteger(v)||v<min||v>max||(v-min)%step!==0)throw new Error("Invalid video "+name);
+  }
+  if(s.reference && typeof s.reference!=="string")throw new Error("Invalid starting image");
+  if(s.width*s.height*s.length>832*480*49)throw new Error("Video exceeds Studio frame-pixel budget. Reduce resolution or frames.");
+  const g={
+    "1":{class_type:"UNETLoader",inputs:{unet_name:s.unet,weight_dtype:"default"}},
+    "2":{class_type:"CLIPLoader",inputs:{clip_name:s.clip,type:"wan",device:"default"}},
+    "3":{class_type:"VAELoader",inputs:{vae_name:s.vae}},
+    "4":{class_type:"CLIPTextEncode",inputs:{clip:["2",0],text:s.positive}},
+    "5":{class_type:"CLIPTextEncode",inputs:{clip:["2",0],text:s.negative}},
+    "6":{class_type:"Wan22ImageToVideoLatent",inputs:{vae:["3",0],width:s.width,height:s.height,length:s.length,batch_size:1}},
+    "7":{class_type:"ModelSamplingSD3",inputs:{model:["1",0],shift:8}},
+    "8":{class_type:"KSampler",inputs:{model:["7",0],positive:["4",0],negative:["5",0],latent_image:["6",0],seed:s.seed,steps:s.steps,cfg:5,sampler_name:"uni_pc",scheduler:"simple",denoise:1}},
+    "9":{class_type:"VAEDecode",inputs:{samples:["8",0],vae:["3",0]}},
+    "10":{class_type:"SaveWEBM",inputs:{images:["9",0],filename_prefix:"Victorious-Video",codec:"vp9",fps:s.fps,crf:30}}
+  };
+  if(s.reference){
+    g["11"]={class_type:"LoadImage",inputs:{image:s.reference}};
+    g["6"].inputs.start_image=["11",0];
+  }
+  return g;
+}
+
 const byId = id => document.getElementById(id);
 const form = byId("generate");
 const checkpoint = byId("checkpoint");
@@ -77,6 +107,8 @@ function syncControls() {
   submit.disabled = submitting || refreshing || activeId !== null || !checkpoint.value;
   refresh.disabled = refreshing || submitting;
   cancel.disabled = cancelling || activeId === null;
+  byId("video-cancel").disabled=cancel.disabled;
+  byId("video-submit").disabled=submitting || refreshing || videoLoading || activeId!==null || !videoReady || !["unet","clip","vae"].every(key=>byId("video-"+key).value);
 }
 function report(message) { status.textContent = message; }
 
@@ -125,12 +157,20 @@ function showImages(outputs) {
       const url = "/view?"+new URLSearchParams({filename:image.filename,subfolder:image.subfolder || "",type:"output"});
       const link = document.createElement("a");
       link.href=url; link.target="_blank"; link.rel="noopener";
-      const preview=document.createElement("img");
-      preview.src=url; preview.alt="Generated image: "+image.filename; preview.loading="lazy";
-      link.append(preview); gallery.append(link);
+      if(/\.webm$/i.test(image.filename)){
+        const video=document.createElement("video");
+        video.src=url;video.controls=true;video.preload="metadata";
+        video.setAttribute("aria-label","Generated video: "+image.filename);
+        link.textContent="Open / save video";
+        gallery.append(video,link);
+      }else if(/\.(png|jpe?g|webp|gif)$/i.test(image.filename)){
+        const preview=document.createElement("img");
+        preview.src=url; preview.alt="Generated image: "+image.filename; preview.loading="lazy";
+        link.append(preview); gallery.append(link);
+      }else continue;
     }
   }
-  return gallery.childElementCount;
+  return gallery.querySelectorAll("img,video").length;
 }
 function finish(message) {
   clearTimeout(timer); activeId=null; missing=0; report(message); syncControls();
@@ -147,7 +187,7 @@ async function poll() {
       const history=await api("/history/"+encodeURIComponent(id));
       if(activeId!==id)return;
       const count=showImages(history[id]?.outputs);
-      finish(count ? "Completed. "+count+" image(s) saved." : "Completed; no image previews found. Check ComfyUI output.");
+      finish(count ? "Completed. "+count+" media file(s) saved." : "Completed; no media previews found. Check ComfyUI output.");
     } else if(job.status==="failed" || job.status==="cancelled"){
       finish("Job "+job.status+". Check the advanced editor or server log for details.");
     } else {
@@ -204,7 +244,7 @@ cancel.addEventListener("click",async()=>{
   } catch(error){if(activeId===id)report("Cancellation not confirmed: "+error.message);}
   finally{cancelling=false;syncControls();}
 });
-refresh.addEventListener("click",()=>{refreshModels();refreshCharacterAssets();refreshPhotoAssets();});
+refresh.addEventListener("click",()=>{refreshModels();refreshCharacterAssets();refreshPhotoAssets();refreshVideoAssets();});
 checkpoint.addEventListener("change",syncControls);
 
 const profileKey="victorious-studio.characters.v1";
@@ -316,6 +356,7 @@ async function refreshCharacterAssets(){
   setAssetOptions(referenceSelect,availableReferences,"No reference");
   previewReference();
   setAssetOptions(byId("mask"),availableReferences,"No mask");
+  setAssetOptions(byId("video-reference"),availableReferences,"Text-to-video only");
   assetsLoading=false;
   if(errors.length)characterReport(errors.join(". "));
 }
@@ -344,6 +385,7 @@ byId("upload-reference").addEventListener("click",async()=>{
       if(result.type!=="input"||result.subfolder||typeof result.name!=="string")throw new Error("Unexpected upload response.");
       availableReferences=[...new Set([...availableReferences,result.name])];
       setAssetOptions(referenceSelect,availableReferences,"No reference",result.name);
+      setAssetOptions(byId("video-reference"),availableReferences,"Text-to-video only");
       updateReference();byId("reference-file").value="";
       characterReport("Reference uploaded. Save the profile to remember this selection.");
     }finally{bitmap.close();}
@@ -380,6 +422,67 @@ async function refreshPhotoAssets(){
   ].join(" · ");
   photoLoading=false;
 }
+let videoReady=false;
+let videoLoading=false;
+let videoAssets={unet:[],clip:[],vae:[]};
+const videoSpec={
+  unet:["UNETLoader","unet_name","wan2.2_ti2v_5B_fp16.safetensors"],
+  clip:["CLIPLoader","clip_name","umt5_xxl_fp8_e4m3fn_scaled.safetensors"],
+  vae:["VAELoader","vae_name","wan2.2_vae.safetensors"]
+};
+async function refreshVideoAssets(){
+  if(videoLoading)return;
+  videoLoading=true;videoReady=false;syncControls();
+  const status=byId("video-status");
+  try{
+    const names=["UNETLoader","CLIPLoader","VAELoader","CLIPTextEncode","Wan22ImageToVideoLatent","ModelSamplingSD3","KSampler","VAEDecode","SaveWEBM","LoadImage"];
+    const responses=await Promise.all(names.map(n=>api("/object_info/"+n)));
+    const info=Object.fromEntries(names.map((n,i)=>[n,responses[i][n]]));
+    const missingNodes=names.filter(n=>!info[n]);
+    for(const [key,[node,field,filename]] of Object.entries(videoSpec)){
+      const values=info[node]?.input?.required?.[field]?.[0];
+      videoAssets[key]=Array.isArray(values)?values.filter(v=>typeof v==="string" && v.split(/[\\/]/).pop()===filename):[];
+      const select=byId("video-"+key);
+      setAssetOptions(select,videoAssets[key],"Missing "+filename,"");
+      if(videoAssets[key].length===1)select.value=videoAssets[key][0];
+    }
+    const missingModels=Object.keys(videoSpec).filter(key=>!videoAssets[key].length).map(key=>videoSpec[key][2]);
+    videoReady=!missingNodes.length&&!missingModels.length;
+    status.textContent=videoReady?"Required nodes and expected model filenames found. Runtime compatibility not verified.":["Missing nodes: "+(missingNodes.join(", ")||"none"),"Missing models: "+(missingModels.join(", ")||"none")].join(" · ");
+  }catch(error){status.textContent="Video availability check failed: "+error.message;}
+  finally{videoLoading=false;syncControls();}
+}
+function updateVideoDuration(){
+  const length=byId("video-length").valueAsNumber,fps=byId("video-fps").valueAsNumber;
+  byId("video-duration").textContent=Number.isFinite(length)&&fps>0?"Approximate duration: "+(length/fps).toFixed(2)+" seconds.":"";
+}
+for(const key of ["length","fps"])byId("video-"+key).addEventListener("input",updateVideoDuration);
+for(const key of ["unet","clip","vae"])byId("video-"+key).addEventListener("change",syncControls);
+byId("video-cancel").addEventListener("click",()=>cancel.click());
+byId("video-generate").addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(submitting||activeId||refreshing||videoLoading||!videoReady)return;
+  submitting=true;syncControls();
+  try{
+    const settings={};
+    for(const key of ["unet","clip","vae","reference","positive","negative"])settings[key]=byId("video-"+key).value;
+    for(const key of ["unet","clip","vae"])if(!videoAssets[key].includes(settings[key]))throw new Error("Video model unavailable; refresh models.");
+    if(settings.reference&&!availableReferences.includes(settings.reference))throw new Error("Starting image unavailable.");
+    for(const key of ["width","height","length","fps","steps"])settings[key]=byId("video-"+key).valueAsNumber;
+    settings.seed=byId("video-seed").value===""?crypto.getRandomValues(new Uint32Array(1))[0]:byId("video-seed").valueAsNumber;
+    const prompt=buildVideoGraph(settings);
+    byId("gallery").replaceChildren();
+    report("Submitting video…");
+    const result=await post("/prompt",{prompt});
+    if(typeof result.prompt_id!=="string")throw new Error("Server did not return a job ID");
+    activeId=result.prompt_id;missing=0;
+    report("Video queued — "+activeId+" | seed "+settings.seed);
+    schedule();
+  }catch(error){report("Video submission not confirmed: "+error.message+"\nCheck the advanced queue before retrying if the connection was interrupted.");}
+  finally{submitting=false;syncControls();}
+});
+updateVideoDuration();
 refreshModels();
 refreshCharacterAssets();
 refreshPhotoAssets();
+refreshVideoAssets();

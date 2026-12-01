@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Victorious-ComfyUI | Studio</title>
 <style>
-:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#101116;color:#f0f0f5}*{box-sizing:border-box}body{margin:0}header,main{max-width:1120px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid #30313b}h1,h2,p{margin:0 0 12px}h1{font-size:1.5rem}h2{font-size:1.2rem}a{color:#b7b3ff}small,.muted{color:#b3b5c2}main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}.panel{background:#1b1c24;border:1px solid #30313b;border-radius:18px;padding:20px}label{display:block;margin:12px 0}input,textarea,select,button{font:inherit;border-radius:10px;border:1px solid #454653;background:#111219;color:inherit;padding:10px;width:100%}textarea{resize:vertical;min-height:85px}button{cursor:pointer;background:#a49af7;color:#14121f;font-weight:700;margin-top:10px}button.secondary{background:#282936;color:#f0f0f5}button:disabled{opacity:.5;cursor:not-allowed}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #b7b3ff;outline-offset:2px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}#status{white-space:pre-wrap;overflow-wrap:anywhere}#gallery img{display:block;width:100%;height:auto;border-radius:12px;margin-top:16px}#hardware,#character-status,#photo-status{overflow-wrap:anywhere}details{border:1px solid #454653;border-radius:12px;padding:12px;margin:12px 0}summary{cursor:pointer;font-weight:700}#reference-preview{max-width:100%;max-height:240px;border-radius:10px}#reference-preview[hidden]{display:none}@media(max-width:720px){main{grid-template-columns:1fr}header,main{padding:16px}}
+:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#101116;color:#f0f0f5}*{box-sizing:border-box}body{margin:0}header,main{max-width:1120px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid #30313b}h1,h2,p{margin:0 0 12px}h1{font-size:1.5rem}h2{font-size:1.2rem}a{color:#b7b3ff}small,.muted{color:#b3b5c2}main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}.panel{background:#1b1c24;border:1px solid #30313b;border-radius:18px;padding:20px}label{display:block;margin:12px 0}input,textarea,select,button{font:inherit;border-radius:10px;border:1px solid #454653;background:#111219;color:inherit;padding:10px;width:100%}textarea{resize:vertical;min-height:85px}button{cursor:pointer;background:#a49af7;color:#14121f;font-weight:700;margin-top:10px}button.secondary{background:#282936;color:#f0f0f5}button:disabled{opacity:.5;cursor:not-allowed}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #b7b3ff;outline-offset:2px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}#status{white-space:pre-wrap;overflow-wrap:anywhere}#gallery img,#gallery video{display:block;width:100%;height:auto;border-radius:12px;margin-top:16px}#hardware,#character-status,#photo-status{overflow-wrap:anywhere}details{border:1px solid #454653;border-radius:12px;padding:12px;margin:12px 0}summary{cursor:pointer;font-weight:700}#reference-preview{max-width:100%;max-height:240px;border-radius:10px}#reference-preview[hidden]{display:none}@media(max-width:720px){main{grid-template-columns:1fr}header,main{padding:16px}}
 </style>
 <script src="/victorious-studio/studio.js" defer></script>
 </head>
@@ -55,6 +55,30 @@
 </div>
 <button id="submit" disabled>Generate image</button>
 <button type="button" class="secondary" id="cancel" disabled>Cancel current job</button>
+</form>
+<hr>
+<h2>Video Studio · Wan 2.2 5B (experimental)</h2>
+<p class="muted">Generate a silent WebM clip from text or an installed input image. Uses one compatible Wan 2.2 TI2V 5B diffusion model, text encoder and VAE. Start small; GPU and system RAM requirements vary.</p>
+<form id="video-generate">
+<label>Diffusion model<select id="video-unet" required></select></label>
+<label>Text encoder<select id="video-clip" required></select></label>
+<label>VAE<select id="video-vae" required></select></label>
+<label>Starting image (optional)<select id="video-reference"><option value="">Text-to-video only</option></select></label>
+<p class="muted">Upload images using Character and reference settings, then refresh models. A starting image is center-cropped to the output size.</p>
+<label>Motion and scene prompt<textarea id="video-positive" required maxlength="4000"></textarea></label>
+<label>Negative prompt<textarea id="video-negative" maxlength="4000"></textarea></label>
+<div class="fields">
+<label>Width<input id="video-width" type="number" min="256" max="832" step="32" value="480" required></label>
+<label>Height<input id="video-height" type="number" min="256" max="832" step="32" value="288" required></label>
+<label>Frames<input id="video-length" type="number" min="9" max="81" step="4" value="17" required></label>
+<label>FPS<input id="video-fps" type="number" min="8" max="24" step="1" value="16" required></label>
+<label>Steps<input id="video-steps" type="number" min="1" max="40" value="20" required></label>
+<label>Seed<input id="video-seed" type="number" min="0" max="4294967295" step="1" placeholder="Random"></label>
+</div>
+<p id="video-duration" class="muted"></p>
+<p id="video-status" role="status" aria-live="polite">Checking video nodes and models…</p>
+<button id="video-submit" disabled>Generate video</button>
+<button id="video-cancel" class="secondary" type="button" disabled>Cancel current Studio job</button>
 </form></section>
 <section class="panel"><h2>Results</h2><p id="hardware" class="muted">Checking hardware…</p><p id="status" role="status" aria-live="polite">Connecting to ComfyUI…</p><div id="gallery"></div></section>
 </main>
