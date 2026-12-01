@@ -25,6 +25,10 @@ ComfyUI is the AI creation engine for visual professionals who demand control ov
 - The most sophisticated workflows can be exposed through a simple UI thanks to App Mode.
 - It integrates seamlessly into production pipelines with our API endpoints.
 
+## Victorious Framework development
+
+For fork-specific progress, remaining implementation work, fleet integration and release gates, see [Development roadmap and handoff](DEVELOPMENT-ROADMAP.md). See also the [Studio manual](docs/victorious-studio.md) and [media bridge setup](docs/victorious-media-mcp.md).
+
 ## Features
 
 - A visual node graph for building and reusing image, video, audio, 3D, and text workflows without code.
