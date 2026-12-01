@@ -1401,7 +1401,29 @@ class PromptServer():
 
         self.app.router.add_get("/victorious-studio", get_studio)
         self.app.router.add_get("/victorious-studio/", get_studio)
+        # Inventory never accepts paths from clients or exposes absolute storage paths.
+        from app.victorious_model_inventory import CATEGORIES, inventory
+        inventory_lock = asyncio.Lock()
+        inventory_cache = None
+        inventory_at = 0.0
+
+        async def get_studio_inventory(request):
+            nonlocal inventory_cache, inventory_at
+            # A local diagnostics view, not a remote fleet storage API.
+            if request.remote not in ("127.0.0.1", "::1"):
+                return web.json_response({"error": "Model inventory is available on the host PC only."}, status=403)
+            async with inventory_lock:
+                if inventory_cache is None or time.monotonic() - inventory_at >= 30:
+                    config = {
+                        key: (list(folder_paths.get_folder_paths(key)), set(folder_paths.folder_names_and_paths[key][1]))
+                        for key in CATEGORIES if key in folder_paths.folder_names_and_paths
+                    }
+                    inventory_cache = await asyncio.to_thread(inventory, config)
+                    inventory_at = time.monotonic()
+                return web.json_response(inventory_cache, headers={"Cache-Control": "no-store"})
+
         self.app.router.add_get("/victorious-studio/studio.js", get_studio_script)
+        self.app.router.add_get("/victorious-studio/model-inventory", get_studio_inventory)
         self.app.add_routes([
             web.static('/', self.web_root),
         ])

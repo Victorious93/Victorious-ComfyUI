@@ -87,6 +87,20 @@ The existing shared queue, status polling and scoped cancellation are reused. Co
 
 Run `node --test tests/victorious_studio_graph.test.cjs`. Graph tests cover both video modes, output connections and input bounds. Runtime checks still required: load all three models, generate a short text-only clip and a starting-image clip, play the exported WebM, confirm cancellation, check missing files and ensure ordinary image generation still works. Measure peak RAM/VRAM on the target GPU; no RX 6800 XT performance claims are made.
 
+## Model Manager (read-only inventory)
+
+The Model Manager panel lists installed model files and sizes by category and configured search root. Select a category, then filter by filename. Select Refresh model inventory to request a snapshot from the host PC. The response is cached for up to 30 seconds and scans are serialized; it is not an instant live filesystem monitor.
+
+The inventory reports free and total space for each available configured root, including external disks already configured with ComfyUI's extra model paths. Root numbers are 1-based in ComfyUI's configured search order for that category. Absolute storage paths are not returned. A missing or inaccessible root is not silently treated as the system disk. Different roots can reside on the same volume; do not add their reported capacities together.
+
+To use a different storage drive, mount it and configure the appropriate model directories using ComfyUI's existing `extra_model_paths.yaml.example` and `--extra-model-paths-config` mechanism. Restart the server and refresh the Studio. The Model Manager never mounts disks, creates directories, changes configuration, moves files or downloads weights.
+
+The scanner reports up to eight roots per category, 2,000 directory entries and 200 model files per root, with a depth limit of eight. Hidden entries and symlinked entries are not traversed; large or symlink-heavy libraries may therefore report partial results even when upstream model selectors find additional weights. The configured root itself may refer to an owner-selected storage location. Inventory is a metadata-only diagnostic, not a model integrity or architectural compatibility check. It is restricted to direct loopback requests; do not reverse-proxy this endpoint to untrusted clients.
+
+The memory guide uses the existing system stats response. It reports current available RAM and accelerator memory and suggests conservative starting workloads. File sizes are not a measure of peak inference memory, and the guide makes no guarantee that a model will fit. Actual requirements depend on model architecture, precision, resolution, batch size, video frame count and runtime configuration.
+
+Regression tests: `python tests/test_victorious_model_inventory.py -v`. Test cases cover missing roots, category allowlisting, file metadata, scan bounds and symlink isolation. Verify real external-drive and browser behavior on the host before relying on the diagnostics. Verified model downloads, hash verification and automated storage selection remain separate future work.
+
 ## Security and limitations
 
 No new dependencies, cloud services, telemetry, or external network requests are introduced by the Studio page. The Studio inherits the existing server's network trust model; it does not add authentication or multi-user isolation. Keep ComfyUI bound to loopback unless a properly authenticated and authorized gateway is configured. Do not expose the raw server publicly.
