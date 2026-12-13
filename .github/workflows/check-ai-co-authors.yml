@@ -7,6 +7,8 @@ on:
 jobs:
   check-ai-co-authors:
     name: Check for AI agent co-author trailers
+    # Upstream policy check; skipped on the Victorious fork, where the owner works with AI agents (same as cla.yml).
+    if: github.repository == 'Comfy-Org/ComfyUI'
     runs-on: ubuntu-latest
 
     steps:
