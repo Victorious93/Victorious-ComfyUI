@@ -7,6 +7,9 @@ on:
 
 jobs:
   generate-models:
+    # Upstream maintenance: regenerates stubs from api.comfy.org on Comfy-Org's own repo. On the Victorious fork those
+    # changes arrive through the upstream sync PR instead, and comfy_api_nodes/redocly.yaml is not in the tree.
+    if: github.repository == 'Comfy-Org/ComfyUI'
     runs-on: ubuntu-latest
     
     steps:

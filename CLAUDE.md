@@ -21,7 +21,7 @@ Keep Victorious code out of `comfy/`, which upstream keeps for model and inferen
 
 ## Rules for this fork
 
-- Keep every upstream check. PR #6 skipped only the inherited CLA Assistant.
+- Keep every upstream check. Skipped on the fork so far, each guarded by `if: github.repository == 'Comfy-Org/ComfyUI'`: the CLA Assistant (PR #6), Check AI Co-Authors (PR #10), and two jobs that only work inside Comfy-Org, Detect Unreviewed Merge (needs their SOC 2 token) and the weekly api.comfy.org stub generator (config not in the tree).
 - Never expose raw ComfyUI to the network. Remote access goes through the authenticated media service over the fleet's private connectivity.
 - Green CI does not mean it works on a GPU. Mark anything not run on real hardware as unverified, as the roadmap does.
 - No model weights, outputs or personal reference images in the repo.

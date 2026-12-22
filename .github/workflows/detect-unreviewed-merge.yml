@@ -17,6 +17,9 @@ permissions:
 
 jobs:
   detect:
+    # Comfy-Org's SOC 2 job: it needs their UNREVIEWED_MERGES_TOKEN and files issues in Comfy-Org/unreviewed-merges,
+    # so it cannot run on the Victorious fork (same handling as cla.yml and check-ai-co-authors.yml).
+    if: github.repository == 'Comfy-Org/ComfyUI'
     uses: Comfy-Org/github-workflows/.github/workflows/detect-unreviewed-merge.yml@4d9cb6b87f953bb7cd69954280e1465fb9bd2040 # v1
     with:
       approval-mode: latest-per-reviewer
